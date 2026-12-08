@@ -6,125 +6,149 @@ inclusion: always
 
 ## Architectural approach
 
-Build a modular, maintainable application with clear separation between
-the user-facing product, operational backend, data engineering workflows,
-and AI-assisted capabilities.
+Build a modular, maintainable application with clear separation between the frontend, operational backend, data engineering workflows, and AI-assisted capabilities.
 
-Prefer a modular monolith initially over microservices.
+Prefer a modular monolith initially. Do not introduce microservices without a demonstrated requirement.
 
-Do not introduce distributed architecture unless a demonstrated requirement
-justifies it.
-
-## Main architectural components
+## Main components
 
 ### Frontend
-A React application responsible for:
-- user interaction;
-- story discovery;
-- maps and geographical exploration;
-- story comparison;
-- relationship graph visualisation;
-- contribution interfaces.
+React, Vite, and TypeScript.
+
+Responsible for:
+- Interactive 3D globe.
+- Geographical discovery.
+- Story search and browsing.
+- Story reading.
+- Comparison interfaces.
+- Relationship graph.
+- Contribution interfaces.
+
+The globe is a primary application experience, not a decorative background.
+
+### Globe visualisation
+
+Evaluate globe.gl, built on Three.js, for:
+- Globe rendering.
+- Rotation and zoom.
+- Geographical markers.
+- Marker selection.
+- Region-level visualisation.
+
+Use aggregated geographical data rather than sending the complete story dataset to the browser.
+
+Support progressive disclosure:
+1. Global view: broad geographical clusters.
+2. Regional view: individual locations and story groupings.
+3. Local discovery: individual stories.
+
+Keep the globe rendering layer separate from API data-fetching and product business logic.
+
+Do not tightly couple application data models to the globe library's internal data structures.
+
+Provide conventional search and list-based alternatives.
 
 ### Backend
-A Django and Django REST Framework application responsible for:
-- business logic;
-- API endpoints;
-- authentication and authorisation;
-- operational data;
-- source and rights metadata;
-- user contributions.
+Django and Django REST Framework own:
+- Application business logic.
+- API endpoints.
+- Authentication and authorisation.
+- Operational data.
+- Source and rights metadata.
+- User contributions.
 
 ### Operational database
-PostgreSQL is the primary source of truth for application data.
+PostgreSQL is the source of truth for transactional application data.
 
-Use relational models for stories, sources, classifications, motifs,
-regions, relationships, users, and contributions.
+Use relational models for stories, sources, geographical associations, classifications, motifs, and relationships.
 
-Consider pgvector only when a concrete semantic-search requirement exists.
+Do not introduce a graph database prematurely.
 
 ### Application background processing
-Celery with Redis handles application-level asynchronous work, such as:
-- processing user submissions;
-- generating embeddings;
-- executing comparisons;
-- running AI-assisted enrichment;
-- handling long-running user-requested operations.
+Celery and Redis handle application-level asynchronous work:
+- Contribution processing.
+- Embedding generation.
+- Comparisons.
+- AI-assisted enrichment.
+- Long-running user-requested operations.
 
 ### Data orchestration
-Dagster orchestrates repeatable data engineering workflows, including:
-- source discovery;
-- ingestion;
-- extraction;
-- transformation;
-- validation;
-- data quality checks;
+Dagster orchestrates repeatable data engineering workflows:
+- Source discovery.
+- Extraction.
+- Normalisation.
+- Validation.
 - Databricks job execution.
+- Data quality checks.
 
 Do not use Celery as a substitute for data pipeline orchestration.
 
-### Analytics and data processing
-Databricks, PySpark, and Delta Lake support analytical processing and
-the Bronze/Silver/Gold data architecture.
+### Analytics
+Databricks, PySpark, and Delta Lake support Bronze/Silver/Gold analytical processing.
 
-Do not make the operational application dependent on Databricks being
-continuously available.
-
-Maintain a local development path for transformations where practical.
+PostgreSQL remains the operational source of truth. Do not make the application dependent on continuous Databricks availability.
 
 ### Agentic workflows
-Use LangGraph or an equivalent orchestration framework when a workflow
-genuinely requires multi-step agent behaviour.
+Use LangGraph or an equivalent framework when a workflow genuinely requires multi-step agent behaviour.
 
-Do not use an agent for a deterministic task that can be handled by
-ordinary application code.
+Agents must have restricted tools, explicit state, validation, provenance, and human approval for consequential changes.
 
-## Data architecture
+## Geographical data architecture
 
-Use a medallion-style approach for the data engineering layer:
+Geography is a first-class part of the product's data model.
 
-- Bronze: source-derived raw or minimally processed data.
-- Silver: cleaned, normalised, validated data.
-- Gold: curated datasets and derived analytical outputs.
+Do not use a single ambiguous country or origin field on Story.
 
-Preserve source identifiers and provenance through every transformation.
+Represent geographical associations with explicit types, including:
+- Claimed origin.
+- Source location.
+- Collection location.
+- Cultural association.
+- Narrative setting.
+- Contribution location.
 
-PostgreSQL remains the operational source of truth. Databricks is not
-a replacement for the transactional database.
+Preserve the evidence, source, and verification status of each association.
+
+Use stable geographical identifiers and coordinates where available.
+
+Support aggregation at multiple geographical resolutions so the frontend can request appropriate marker density for the current globe view.
+
+Do not equate geographical coordinates with cultural or historical certainty.
+
+## API and visualisation boundary
+
+Django exposes geography-aware APIs.
+
+The frontend requests:
+- Aggregated geographical markers.
+- Region metadata.
+- Stories associated with selected places.
+- Related geographical associations.
+
+Avoid transferring all stories to the frontend to render the globe.
+
+The globe should consume normalised API data through a dedicated frontend data layer.
 
 ## Architectural boundaries
 
-- Django owns application business logic and transactional operations.
+- Django owns application business logic.
 - Celery executes application background tasks.
 - Dagster orchestrates data pipelines.
 - Databricks processes analytical datasets.
 - LangGraph coordinates agentic workflows.
-- React presents the user experience.
-
-Avoid duplicating business logic across these layers.
+- React owns the user experience.
+- The globe library owns globe rendering, not product business logic.
 
 ## Design principles
 
-- Prefer explicit interfaces between components.
+- Prefer explicit interfaces.
 - Keep modules cohesive and loosely coupled.
-- Use idempotent ingestion and transformation operations.
+- Make ingestion idempotent.
 - Make background tasks retry-safe.
-- Record errors and execution metadata.
+- Preserve provenance across transformations.
 - Make important workflows observable.
-- Keep secrets and environment-specific configuration outside source code.
-- Avoid premature abstraction and unnecessary infrastructure.
+- Avoid unnecessary infrastructure.
 
-## Architecture decisions
+Before introducing a new service, explain its purpose, trade-offs, costs, and simpler alternatives.
 
-Before introducing a new service, database, framework, or infrastructure
-dependency, explain:
-
-1. The problem it solves.
-2. Why the existing stack is insufficient.
-3. The operational and learning costs.
-4. Simpler alternatives.
-5. The recommended approach.
-
-Treat architectural decisions as provisional until documented and approved.
-
-Do not silently replace an approved technology.
+Do not silently change an approved architecture decision.
